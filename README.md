@@ -8,7 +8,7 @@ SCx61 Distributed Computing, BFCAI Benha University, Fall 2026
 | عمرو السيد عبدالحكيم ابراهيم (Amr El-Sayed Abdelhakim Ibrahim) | as2776802-lang |
 
 ## 3. Demo
-- Video: <link to YouTube/Drive video>
+- Video: [Project demo on Google Drive](https://drive.google.com/file/d/1OjAXqpd_3F3YOEr9SFzaReOkOm6WBd1G/view?usp=drivesdk)
 - Screenshot: ![tests pass](docs/screenshots/test-pass.png)
 
 ## 4. The problem
