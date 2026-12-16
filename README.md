@@ -9,7 +9,7 @@ SCx61 Distributed Computing, BFCAI Benha University, Fall 2026
 
 ## 3. Demo
 - Video: <link to YouTube/Drive video>
-- Screenshot: `docs/screenshots/<your-screenshot>.png`
+- Screenshot: - Screenshot: ![tests pass](docs/screenshots/test-pass.png)
 
 ## 4. The problem
 Monte Carlo methods estimate hard quantities (like π, or the volume of a d-dimensional ball) by sampling random points. The error shrinks only as 1/√N, so accurate answers need hundreds of millions of samples. One machine does this slowly, but the samples are independent, so the work can be split across processes with almost no communication.
