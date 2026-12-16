@@ -1,4 +1,4 @@
-# Monte Carlo π and d-ball volume on an MPI cluster: 2.51× faster on 6 workers
+# Monte Carlo π and d-ball volume on an MPI cluster: 1.35× faster on 6 workers
 
 ## 2. Team
 SCx61 Distributed Computing, BFCAI Benha University, Fall 2026
@@ -45,14 +45,14 @@ Median of 3 runs, 50,000,000 samples (the default in `benchmarks/run_benchmarks.
 
 | Workers | Median time (s) | Speedup | Efficiency |
 |---|---|---|---|
-| 1 | 0.3787 | 1.00 | 1.00 |
-| 2 | 0.2021 | 1.87 | 0.94 |
-| 4 | 0.2163 | 1.75 | 0.44 |
-| 6 | 0.1506 | 2.51 | 0.42 |
+| 1 | 0.9511 | 1.00 | 1.00 |
+| 2 | 0.7257 | 1.31 | 0.66 |
+| 4 | 0.6899 | 1.38 | 0.34 |
+| 6 | 0.7027 | 1.35 | 0.23 |
 
 ![speedup](docs/speedup.png)
 
-Why scaling stops: going from 1 to 2 workers is near-ideal (1.87×, 94% efficiency), but 4 and 6 workers gain little (1.75× and 2.51×). Each run takes only 0.15–0.38 s, so the fixed cost of starting MPI processes and the two barriers is large compared to the compute time. The test machine also has fewer physical cores than 4–6 workers (run with `--oversubscribe`), so extra ranks share cores instead of adding compute.
+Why scaling stops: going from 1 to 2 workers gives 1.31×, but 4 and 6 workers add almost nothing (1.38× and 1.35×), and efficiency drops to 0.23 at 6 workers. This pattern is what we expect when the Docker container can use only about 2 CPU cores: extra ranks (started with `--oversubscribe`) share the same cores instead of adding compute. Starting MPI processes and the two barriers also add a fixed cost to every run.
 
 ## 8. Correctness
 `tests/test_correctness.py` runs the serial version with `--chunks 4` and the MPI version with 4 processes. Both use the same seed and the same per-rank random streams, so the total hit counts must be exactly equal. It also checks that the estimate is within 5% of the exact value. It runs for π (dim 2) and for a 3D ball (dim 3), with odd sample sizes to test the remainder split. It prints `PASS` or `FAIL`.
@@ -74,7 +74,7 @@ The program estimates the volume of the unit ball in any dimension (`--dim`), no
 The absolute error grows with dimension because the ball fills a vanishing fraction of the cube (only 12,314 of 5M points land inside at dim 10), so fewer hits mean a noisier estimate.
 
 ## 10b. Limitations and next steps
-- Distribution did not help much on short jobs: with 50M samples the whole run takes under 0.4 s, so process start-up and barriers dominate, and speedup flattens beyond 2 workers (efficiency 0.42 at 6).
+- Distribution helped only up to about 2 workers: on our machine speedup flattens at about 1.35× (efficiency 0.23 at 6 workers), because the container has few usable CPU cores. A machine or cluster with more physical cores should scale further.
 - High dimensions need many more samples for the same accuracy, since few points fall inside the ball.
 - Next: fault tolerance (kill a worker and recover), importance sampling, a Ray version.
 
