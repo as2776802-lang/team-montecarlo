@@ -52,7 +52,7 @@ Median of 3 runs, 50,000,000 samples (the default in `benchmarks/run_benchmarks.
 
 ![speedup](docs/speedup.png)
 
-Why scaling stops: going from 1 to 2 workers gives 1.31×, but 4 and 6 workers add almost nothing (1.38× and 1.35×), and efficiency drops to 0.23 at 6 workers. This pattern is what we expect when the Docker container can use only about 2 CPU cores: extra ranks (started with `--oversubscribe`) share the same cores instead of adding compute. Starting MPI processes and the two barriers also add a fixed cost to every run.
+Why scaling stops: going from 1 to 2 workers gives 1.31×, but 4 and 6 workers add almost nothing (1.38× and 1.35×), and efficiency drops to 0.23 at 6 workers. The limit comes from the machine, not from MPI: the container sees 8 logical CPUs, but when we ran 4 independent serial copies at the same time (no MPI), each took about 2.5 s instead of 0.95 s alone, so the total gain was only about 1.5×. The likely cause is that logical cores share physical cores and memory bandwidth (each 1M-point chunk is a large NumPy array); we did not measure which one. Starting MPI processes and the two barriers also add a small fixed cost.
 
 ## 8. Correctness
 `tests/test_correctness.py` runs the serial version with `--chunks 4` and the MPI version with 4 processes. Both use the same seed and the same per-rank random streams, so the total hit counts must be exactly equal. It also checks that the estimate is within 5% of the exact value. It runs for π (dim 2) and for a 3D ball (dim 3), with odd sample sizes to test the remainder split. It prints `PASS` or `FAIL`.
@@ -74,7 +74,7 @@ The program estimates the volume of the unit ball in any dimension (`--dim`), no
 The absolute error grows with dimension because the ball fills a vanishing fraction of the cube (only 12,314 of 5M points land inside at dim 10), so fewer hits mean a noisier estimate.
 
 ## 10b. Limitations and next steps
-- Distribution helped only up to about 2 workers: on our machine speedup flattens at about 1.35× (efficiency 0.23 at 6 workers), because the container has few usable CPU cores. A machine or cluster with more physical cores should scale further.
+- Distribution helped only up to about 2 workers on our machine: speedup flattens at about 1.35× (efficiency 0.23 at 6 workers) because the hardware shares resources between cores. A machine or cluster with more physical cores and memory bandwidth should scale further.
 - High dimensions need many more samples for the same accuracy, since few points fall inside the ball.
 - Next: fault tolerance (kill a worker and recover), importance sampling, a Ray version.
 
