@@ -1,7 +1,7 @@
 """Serial baseline (one process). --chunks K reproduces the exact random streams
 of a K-process MPI run, so results can be compared for exact equality."""
 import argparse, os, sys, time
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "distributed"))
 from mc import split, count_hits, estimate, exact_volume
 
 p = argparse.ArgumentParser()
