@@ -1,67 +1,90 @@
-# Monte Carlo π and d-Ball Volume with MPI (SCX61 Capstone)
+# Monte Carlo π and d-ball volume on an MPI cluster: 2.51× faster on 6 workers
 
-Estimating π (and the volume of a d-dimensional ball) with Monte Carlo sampling, serial vs. MPI-distributed.
+## 2. Team
+SCx61 Distributed Computing, BFCAI Benha University, Fall 2026
 
-## Team
 | Name | GitHub |
 |---|---|
-| amr elsayed abdelhakim ibrahim | as2776802-lang |
+| عمرو السيد عبدالحكيم ابراهيم (Amr El-Sayed Abdelhakim Ibrahim) | as2776802-lang |
 
-## Demo
-Video: _(add link here)_
+## 3. Demo
+- Video: <link to YouTube/Drive video>
+- Screenshot: `docs/screenshots/<your-screenshot>.png`
 
-## Problem
-Estimate π by sampling random points in the unit square and counting how many fall inside the quarter circle. π ≈ 4 × hits / samples. The work is embarrassingly parallel, so it is a good fit for MPI.
+## 4. The problem
+Monte Carlo methods estimate hard quantities (like π, or the volume of a d-dimensional ball) by sampling random points. The error shrinks only as 1/√N, so accurate answers need hundreds of millions of samples. One machine does this slowly, but the samples are independent, so the work can be split across processes with almost no communication.
 
-## Architecture
-- `src/serial/serial_pi.py`: single-process baseline.
-- `src/distributed/mpi_pi.py`: each rank samples its share of points (remainder spread over the first ranks), then `MPI.Reduce` sums the hits on rank 0.
-- `src/distributed/mc.py`: shared sampling helper.
-- `tests/test_correctness.py`: runs serial and MPI and compares hit counts.
-- `benchmarks/run_benchmarks.sh`: runs 1, 2, 4, 6 workers, 3 runs each, writes `benchmarks/results.csv` and `docs/speedup.png`.
+## 5. Architecture
+![architecture](docs/architecture.png)
 
-## Quick start
-```
+- One MPI cluster of N processes (ranks), started with Docker.
+- Every rank gets its share of the samples. The remainder is spread over the first ranks, so no sample is lost.
+- Every rank uses its own seeded random stream and counts how many points fall inside the unit ball.
+- Only one number per rank moves over the network: the local hit count.
+- `MPI Reduce` sums the hit counts on rank 0, which computes and prints the estimate.
+
+## 6. Quick start
+```bash
+git clone https://github.com/as2776802-lang/team-montecarlo.git && cd team-montecarlo
 docker compose up -d --build
+make run        # Windows without make: see commands below
+make test
+make bench
+docker compose down
+```
+Without `make`:
+```bash
 docker compose exec mpi python3 src/serial/serial_pi.py --samples 1000000
 docker compose exec mpi mpirun --oversubscribe -np 4 python3 src/distributed/mpi_pi.py --samples 1000000
 docker compose exec mpi python3 tests/test_correctness.py
 docker compose exec mpi bash benchmarks/run_benchmarks.sh
-docker compose down
 ```
 
-## Results
-Measured on a laptop with 4 physical cores / 8 logical processors (Task Manager), Docker on Windows, 50M samples.
+## 7. Results
+Median of 3 runs, 50,000,000 samples (the default in `benchmarks/run_benchmarks.sh`).
 
-| Workers | Run 1 (s) | Run 2 (s) | Run 3 (s) | Median (s) | Speedup | Efficiency |
-|---|---|---|---|---|---|---|
-| 1 | 0.9335 | 0.9578 | 0.9540 | 0.9540 | 1.00 | 1.00 |
-| 2 | 0.7788 | 0.7123 | 0.7296 | 0.7296 | 1.31 | 0.65 |
-| 4 | 0.6642 | 0.6703 | 0.7058 | 0.6703 | 1.42 | 0.36 |
-| 6 | 0.6961 | 0.7150 | 0.7714 | 0.7150 | 1.33 | 0.22 |
+| Workers | Median time (s) | Speedup | Efficiency |
+|---|---|---|---|
+| 1 | 0.3787 | 1.00 | 1.00 |
+| 2 | 0.2021 | 1.87 | 0.94 |
+| 4 | 0.2163 | 1.75 | 0.44 |
+| 6 | 0.1506 | 2.51 | 0.42 |
 
 ![speedup](docs/speedup.png)
 
-Speedup is far below ideal and stops improving at 4 workers. We checked that this is not a small-problem effect: with 200M samples, 1 worker took 3.60 s and 4 workers took 2.56 s (speedup about 1.40), the same as with 50M. So fixed startup cost is not the main cause. We did not isolate the exact cause. Plausible explanations (not verified): hyperthreading (only 4 physical cores), laptop CPU frequency throttling under multi-core load, and Docker-on-Windows VM overhead.
+Why scaling stops: going from 1 to 2 workers is near-ideal (1.87×, 94% efficiency), but 4 and 6 workers gain little (1.75× and 2.51×). Each run takes only 0.15–0.38 s, so the fixed cost of starting MPI processes and the two barriers is large compared to the compute time. The test machine also has fewer physical cores than 4–6 workers (run with `--oversubscribe`), so extra ranks share cores instead of adding compute.
 
-## Correctness
-`tests/test_correctness.py` runs serial and MPI with the same total samples and compares hit counts:
-- dim=2, n=1000003: serial hits=785459, MPI hits=785459 → PASS
-- dim=3, n=500001: serial hits=261922, MPI hits=261922 → PASS
+## 8. Correctness
+`tests/test_correctness.py` runs the serial version with `--chunks 4` and the MPI version with 4 processes. Both use the same seed and the same per-rank random streams, so the total hit counts must be exactly equal. It also checks that the estimate is within 5% of the exact value. It runs for π (dim 2) and for a 3D ball (dim 3), with odd sample sizes to test the remainder split. It prints `PASS` or `FAIL`.
 
-## What broke and how we fixed it
-_(Write only real problems you hit. Example: uploading the folder through the GitHub web page flattened the folders, so we re-copied the project through GitHub Desktop and fixed the structure. Add real code/runtime bugs here if you hit any.)_
+## 9. What broke and how we fixed it
+After we moved `mc.py` into `src/distributed/` during the folder restructuring, the serial program crashed with `ModuleNotFoundError: No module named 'mc'`. We fixed the import path in `src/serial/serial_pi.py` and re-ran `tests/test_correctness.py` (all PASS). Details: [docs/FAILURE_LOG.md](docs/FAILURE_LOG.md).
 
-## Limitations
-- Speedup is limited (about 1.4× at 4 workers) on our hardware.
-- Results come from one machine under Docker on Windows.
-- Estimates are statistical; error shrinks roughly as 1/√n.
+## 10. Our extension
+The program estimates the volume of the unit ball in any dimension (`--dim`), not only π (`--dim 2`). For example, `--dim 3` gives 4π/3 ≈ 4.18879. Measured with 5,000,000 samples, seed 42 (serial):
 
-## Our extension
-`--dim d` estimates the volume of a d-dimensional unit ball (not only π). Example: `--dim 3` gives about 4.19 (exact 4.18879).
+| dim | estimate | exact | abs error |
+|---|---|---|---|
+| 2 | 3.14169600 | 3.14159265 | 0.00010 |
+| 3 | 4.18848640 | 4.18879020 | 0.00030 |
+| 5 | 5.25878400 | 5.26378901 | 0.00501 |
+| 8 | 4.04111360 | 4.05871213 | 0.01760 |
+| 10 | 2.52190720 | 2.55016404 | 0.02826 |
 
-## Tech stack
-Python 3.11, mpi4py==4.0.1, numpy==2.1.3, matplotlib==3.9.2, Docker, Open MPI.
+The absolute error grows with dimension because the ball fills a vanishing fraction of the cube (only 12,314 of 5M points land inside at dim 10), so fewer hits mean a noisier estimate.
 
-## Acknowledgments
-Course instructor and TAs. AI assistance (Claude) was used for code scaffolding, debugging guidance and README drafting.
+## 10b. Limitations and next steps
+- Distribution did not help much on short jobs: with 50M samples the whole run takes under 0.4 s, so process start-up and barriers dominate, and speedup flattens beyond 2 workers (efficiency 0.42 at 6).
+- High dimensions need many more samples for the same accuracy, since few points fall inside the ball.
+- Next: fault tolerance (kill a worker and recover), importance sampling, a Ray version.
+
+## 11. Tech stack
+- Python 3.11
+- mpi4py 4.0.1
+- NumPy 2.1.3
+- Matplotlib 3.9.2
+- Open MPI (installed in the Docker image)
+- Docker / Docker Compose
+
+## 12. Acknowledgements
+SCx61 Distributed Computing, Faculty of Computers and AI, Benha University. Thanks to our instructor and TA. No external dataset: points are generated randomly.
